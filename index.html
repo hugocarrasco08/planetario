@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Planetario de esta noche</title>
+<meta name="claude:search" content="An interactive planetarium and star map in Spanish and English. Pick a city and date, look around, zoom in with a telescope view, scrub through the night and follow a guided tour of what is visible after dark. Includes a find-it game, star trails and drawing your own constellations over a full-screen night sky with hills. Similar to Stellarium or a stargazing app.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@400;600&family=Instrument+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<canvas id="sky" tabindex="0" data-al="Sky map. Drag or use the arrow keys to look around, plus and minus to zoom.|Mapa del cielo. Arrastra o usa las flechas para mirar, más y menos para acercar."></canvas>
+<div id="msg"><p>Cargando las estrellas / Loading the stars</p></div>
+<header id="head"><h1 id="title">Planetario</h1><p id="clock"></p></header>
+<div id="tools">
+ <div id="find"><input id="q" type="search" autocomplete="off" data-ph="Find an object|Buscar un astro" data-al="Find a star, planet or constellation|Buscar una estrella, planeta o constelación"><div id="hits" hidden></div></div>
+ <button id="bplace" data-al="Place and date|Lugar y fecha"><svg viewBox="0 0 24 24"><path d="M12 21s7-6.500 7-12a7 7 0 0 0-14 0c0 5.500 7 12 7 12z"/><circle cx="12" cy="9" r="2.500"/></svg><span data-t="Place|Lugar"></span></button>
+ <button id="bexplore" aria-expanded="false" data-al="Explore|Explorar"><svg viewBox="0 0 24 24"><path d="m12 3 2.500 6.500L21 12l-6.500 2.500L12 21l-2.500-6.500L3 12l6.500-2.500z"/></svg><span data-t="Explore|Explorar"></span></button>
+ <button id="blayers" aria-expanded="false" data-al="Layers|Capas"><svg viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5zM3 13l9 5 9-5"/></svg><span data-t="Layers|Capas"></span></button>
+</div>
+<div id="layers" class="pop" hidden></div>
+<div id="explore" class="pop" hidden></div>
+<section id="card"><div id="prog"><i></i></div><div id="body" aria-live="polite"></div><div id="foot"></div></section>
+<div id="bar">
+ <button class="icon" id="back" data-al="Previous night|Noche anterior"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+ <button class="icon" id="play" data-al="Run time forward|Avanzar el tiempo"></button>
+ <div id="night"><div id="strip"><div id="moonup"></div></div><input id="t" type="range" min="0" max="1440" step="1" data-al="Time of night|Hora de la noche"><div id="ticks"></div><div id="hours"></div></div>
+ <button id="now" data-t="Now|Ahora"></button>
+ <button class="icon" id="fwd" data-al="Next night|Noche siguiente"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+</div>
+<dialog id="dlg"><form id="pf"><h2 data-t="Place and date|Lugar y fecha"></h2>
+ <label><span data-t="City|Ciudad"></span><select id="city"></select></label>
+ <div class="two"><label><span data-t="Latitude|Latitud"></span><input id="lat" type="number" min="-90" max="90" step="any" required></label><label><span data-t="Longitude|Longitud"></span><input id="lon" type="number" min="-180" max="180" step="any" required></label></div>
+ <label><span data-t="Night of|Noche del"></span><input id="date" type="date" required min="1900-01-01" max="2100-12-31"></label>
+ <small class="dim" data-t="North and east are positive. Your own coordinates use your device's time zone.|Norte y este son positivos. Con coordenadas propias se usa la zona horaria de tu dispositivo."></small>
+ <div class="row"><button class="go" data-t="Show this sky|Ver este cielo"></button><button type="button" id="pcancel" data-t="Cancel|Cancelar"></button></div></form></dialog>
+<script src="https://cdn.jsdelivr.net/npm/astronomy-engine@2.1.19/astronomy.browser.min.js"></script>
+<script src="tour.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
