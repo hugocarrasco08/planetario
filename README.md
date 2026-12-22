@@ -2,9 +2,13 @@
 
 Un planetario interactivo que calcula el cielo real de tu ciudad y te guía por lo que se puede ver esta noche. Funciona en el navegador, en español y en inglés, en ordenador y en móvil.
 
+**[Abrir el planetario](https://hugocarrasco08.github.io/planetario/)**
+
 ![Orión en la visita guiada, con el cielo de Palma](docs/captura.jpg)
 
 ## Ponerlo en marcha
+
+Para usarlo basta con abrir [la web](https://hugocarrasco08.github.io/planetario/), también en el móvil. Si quieres ejecutarlo en tu ordenador:
 
 Necesitas [Node.js](https://nodejs.org) 18 o posterior. No hay nada que instalar ni compilar.
 
