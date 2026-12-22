@@ -5,6 +5,7 @@ html,body{height:100%;margin:0;overflow:hidden}
 body{background:var(--bg);color:var(--ink);font:16px/1.5 "Instrument Sans",system-ui,sans-serif}
 [hidden]{display:none!important}
 canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;outline-offset:-3px}
+#orrery{background:#03080f}
 canvas:active{cursor:grabbing}canvas.aim{cursor:crosshair}
 h1,h2{font-family:"Josefin Sans","Century Gothic",sans-serif;font-weight:400;margin:0;line-height:1.05;text-wrap:balance}
 h1{font-size:clamp(26px,3.4vw,42px)}h2{font-size:28px}p{margin:0}
@@ -53,6 +54,14 @@ dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px;margin:0;f
 #t{position:absolute;inset:0 0 auto;padding:0;margin:0;border:0;background:none;appearance:none;-webkit-appearance:none;cursor:ew-resize}
 #t::-webkit-slider-thumb{-webkit-appearance:none;width:4px;height:44px;border-radius:2px;background:#fff;box-shadow:0 0 0 2px #0008}
 #t::-moz-range-thumb{width:4px;height:44px;border:0;border-radius:2px;background:#fff;box-shadow:0 0 0 2px #0008}
+#body a{color:var(--hot)}
+ol small{display:block;color:var(--dim)}ol .month{color:var(--hot);font-weight:600;padding:16px 0 6px}
+ol.wide button{grid-template-columns:92px minmax(0,1fr)}ol.wx button{grid-template-columns:64px minmax(0,1fr)}ol.one button{display:block}
+.hrs{display:flex;align-items:flex-end;gap:2px;height:22px;margin-top:4px}.hrs b{flex:1;background:var(--hot);border-radius:2px 2px 0 0}
+.goals{display:grid;gap:10px}.goals div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px}.goals small{grid-column:1/-1;color:var(--dim)}.goals i{grid-column:1/-1;height:5px;border-radius:3px;background:var(--field);margin-top:4px;overflow:hidden}.goals i b{display:block;height:100%;background:var(--dim)}.goals .done b{background:var(--hot)}
+.entry{border-top:1px solid var(--line);padding-top:12px;display:grid;gap:8px}
+.slide{padding:0;accent-color:var(--hot);border:0;background:none}
+.space #find,.space #blayers{display:none}
 dialog{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:24px;width:min(400px,calc(100vw - 32px))}
 dialog::backdrop{background:#0008}
 dialog form{display:grid;gap:14px}dialog label{display:grid;gap:4px}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}

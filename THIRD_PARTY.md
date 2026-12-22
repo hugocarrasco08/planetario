@@ -18,3 +18,15 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 ```
 
 [Astronomy Engine](https://github.com/cosinekitty/astronomy) 2.1.19 (licencia MIT) se carga desde jsDelivr y no se incluye en el repositorio.
+
+[satellite.js](https://github.com/shashwatak/satellite-js) 6.0.1 (licencia MIT) también se carga desde jsDelivr.
+
+## Dibujos de las constelaciones
+
+Los archivos de `art/` son versiones reducidas y en gris de las ilustraciones de Johan Meuris para [Stellarium](https://github.com/Stellarium/stellarium/tree/master/skycultures/modern), con [Free Art License](https://artlibre.org/licence/lal/en/). Estas versiones modificadas se distribuyen con la misma licencia.
+
+## Otros datos
+
+- Previsión del tiempo: [Open-Meteo](https://open-meteo.com), CC BY 4.0.
+- Órbita de la Estación Espacial (`iss.json`): [CelesTrak](https://celestrak.org).
+- Altitudes (`horizons.json`): [Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) de Mapzen en AWS Open Data. En España proceden sobre todo de SRTM y EU-DEM, producido con financiación de la Unión Europea.

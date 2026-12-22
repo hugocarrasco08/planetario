@@ -1,7 +1,7 @@
 /* Planetarium. Positions come from Astronomy Engine; stars from sky.json; words from tour.js. */
 {
 const A = Astronomy, D = Math.PI / 180, MIN = 6e4, DAY = 864e5;
-const $ = id => document.getElementById(id), cv = $('sky'), g = cv.getContext('2d');
+const HRS2 = 72e5, $ = id => document.getElementById(id), cv = $('sky'), g = cv.getContext('2d');
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), mod = (x, n) => ((x % n) + n) % n;
 const lerp = (a, b, k) => a + (b - a) * k;
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
@@ -13,8 +13,9 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const xyz = v => [v.x, v.y, v.z];
 
 // ---------- state ----------
-const LAYERS = [['lines', 'Constellation lines', 'Líneas de constelaciones', 1], ['names', 'Names', 'Nombres', 1], ['milky', 'Milky Way', 'Vía Láctea', 1], ['deep', 'Galaxies and clusters', 'Galaxias y cúmulos', 1], ['ground', 'Horizon', 'Horizonte', 1], ['grid', 'Height and direction grid', 'Cuadrícula de altura y rumbo', 0], ['ecl', 'Path of the Sun and planets', 'Camino del Sol y los planetas', 0], ['trails', 'Star trails', 'Estelas de estrellas', 0], ['city', 'City light pollution', 'Contaminación lumínica', 0], ['red', 'Red light, for use outdoors', 'Luz roja, para usar fuera', 0], ['sound', 'Stars make a sound', 'Las estrellas suenan', 0]];
-const S = { city: null, t: Date.now(), live: false, playing: false, az: 180, alt: 30, fov: 80, track: null, sel: null, mode: 'tour', stop: 0, lang: /^es/i.test(navigator.language) ? 'es' : 'en', on: {}, mine: [], scope: false, auto: false, voice: false };
+const LAYERS = [['lines', 'Constellation lines', 'Líneas de constelaciones', 1], ['names', 'Names', 'Nombres', 1], ['milky', 'Milky Way', 'Vía Láctea', 1], ['deep', 'Galaxies and clusters', 'Galaxias y cúmulos', 1], ['ground', 'Horizon', 'Horizonte', 1], ['real', 'Real mountains', 'Montañas reales', 1], ['myth', 'Mythology figures', 'Figuras mitológicas', 0], ['grid', 'Height and direction grid', 'Cuadrícula de altura y rumbo', 0], ['ecl', 'Path of the Sun and planets', 'Camino del Sol y los planetas', 0], ['trails', 'Star trails', 'Estelas de estrellas', 0], ['city', 'City light pollution', 'Contaminación lumínica', 0], ['red', 'Red light, for use outdoors', 'Luz roja, para usar fuera', 0], ['sound', 'Stars make a sound', 'Las estrellas suenan', 0]];
+const S = { city: null, t: Date.now(), live: false, playing: false, az: 180, alt: 30, fov: 80, track: null, sel: null, mode: 'tour', stop: 0, lang: /^es/i.test(navigator.language) ? 'es' : 'en', on: {}, mine: [], scope: false, auto: false, voice: false, speed: 600, stopAt: null, after: null, solar: false, compass: false };
+const hooks = { sky: [], back: [] }, onLeave = [], onPlace = [];
 for (const l of LAYERS) S.on[l[0]] = !!l[3];
 const T = (en, es) => S.lang === 'es' ? es : en, L = p => p[S.lang === 'es' ? 1 : 0];
 try { const s = JSON.parse(localStorage.planetario || '{}'); if (s.city) S.city = s.city; if (s.lang) S.lang = s.lang; Object.assign(S.on, s.on); S.mine = s.mine || []; } catch {}
@@ -77,6 +78,10 @@ function best(p, a, b, cap = 50) { // earliest time in [a,b] at which the object
   for (let i = Math.ceil(a); i <= b; i++) { const h = Math.min(p[i].alt, cap); if (h > top + .05) { top = h; k = i; } }
   return { i: k, alt: top };
 }
+
+// height of the real skyline (when known) in a direction, in degrees
+const ridge = az => { const p = window.planetario.profile; if (!p) return -90; const a = mod(az, 360), i = Math.floor(a), k = a - i; return lerp(p[i % 360], p[(i + 1) % 360], k); };
+const hidden = p => S.on.ground && p.alt > 0 && p.alt < ridge(p.az);
 
 // ---------- words ----------
 const DIRS = [['north', 'norte'], ['north-east', 'noreste'], ['east', 'este'], ['south-east', 'sureste'], ['south', 'sur'], ['south-west', 'suroeste'], ['west', 'oeste'], ['north-west', 'noroeste']];
@@ -145,6 +150,7 @@ function details(s) {
     text = T(`This meteor shower is at or near its peak. All its streaks seem to spread from this point. Under a perfect sky with the point overhead you might count about ${h[5]} an hour, so expect fewer. ${h[6][0]} Watch a wide stretch of sky, not just this spot.`, `Esta lluvia de meteoros está en su máximo o cerca. Todos los trazos parecen salir de este punto. Con un cielo perfecto y el punto en lo más alto contarías unos ${h[5]} por hora, así que espera menos. ${h[6][1]} Mira una zona amplia del cielo, no solo este punto.`);
   } else { text = L(s.stop.text); see = L(s.stop.see); }
   if ((s.shower || s.stop?.faint) && moon.alt > 0 && lit > .45) text += T(` The ${Math.round(lit * 100)}% lit Moon is up at this hour and will drown out the faintest light.`, ` A esta hora está alta la Luna, iluminada al ${Math.round(lit * 100)} %, y tapará la luz más débil.`).replace('está alta', 'ha salido');
+  if (hidden(p)) text += T(' From here a mountain hides it at this hour.', ' A esta hora lo tapa una montaña desde aquí.');
   return { t, p, text, see };
 }
 
@@ -193,7 +199,8 @@ const SKY = [[-18, '#050b18', '#123039', '#143640', '#0a1d22', '#030a0c'], [-12,
 function palette(h) { let i = SKY.findIndex(r => r[0] > h); if (i < 0) return SKY.at(-1).slice(1); if (!i) return SKY[0].slice(1); const a = SKY[i - 1], b = SKY[i], k = (h - a[0]) / (b[0] - a[0]); return a.slice(1).map((c, j) => mix(c, b[j + 1], k)); }
 const hill = (a, s) => s ? 1.1 + .8 * Math.sin(3 * a * D + 1) + .5 * Math.sin(7 * a * D) + .3 * Math.sin(17 * a * D + 2) : 3 + 1.6 * Math.sin(2 * a * D + .6) + .9 * Math.sin(5 * a * D + 2) + .5 * Math.sin(11 * a * D);
 const tree = a => { const k = Math.sin(a * 12.9) * 43758.5; return (k - Math.floor(k)); };
-let labels = [];
+let labels = [], headBox = null;
+const headSize = () => { const r = $('head').getBoundingClientRect(); headBox = [r.left, r.top, r.right, r.bottom]; };
 function label(s, x, y, size, color, align = 'left', weight = 400) {
   g.font = `${weight} ${size}px "Instrument Sans",sans-serif`; const w = g.measureText(s).width, l = align === 'center' ? x - w / 2 : x, r = [l - 4, y - size, l + w + 4, y + 5];
   if (labels.some(q => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1])) return; labels.push(r);
@@ -204,7 +211,8 @@ const MARIA = [[-16, 33, 19], [18, 28, 11], [31, 8, 13], [59, 17, 8], [51, -8, 1
 function drawBody(b) {
   const p = P[b], s = proj(PM, p.v); if (!seen(s)) return;
   const true_ = p.rad * D * F / 2 * (1 + 0), dim = clamp((sunAlt + 9) / 10, 0, 1);
-  let R = Math.max(true_, b === 'Sun' ? 13 : b === 'Moon' ? 10 : clamp(3.6 - p.mag * .55, 1.3, 5.5));
+  const small = ecl && (b === 'Sun' || b === 'Moon');
+  let R = Math.max(true_, small ? 3 : b === 'Sun' ? 13 : b === 'Moon' ? 10 : clamp(3.6 - p.mag * .55, 1.3, 5.5));
   const faint = p.mag > 5 && S.fov > 25; if (faint) return;
   if (b !== 'Sun' && b !== 'Moon' && p.mag > -3 && sunAlt > -3 && true_ < 6) return;
   const G = b === 'Sun' ? 190 : b === 'Moon' ? R * 5.500 * (.35 + p.lit * .65) : R * 4.5;
@@ -216,8 +224,8 @@ function drawBody(b) {
     for (const [r1, r2, c] of [[1.24, 1.52, '#8f8061cc'], [1.52, 1.95, '#ead8ab'], [2.03, 2.27, '#c9b689']]) { g.beginPath(); for (let k = 0; k <= 40; k++) g.lineTo(...pt(r2, from + k / 40 * Math.PI)); for (let k = 40; k >= 0; k--) g.lineTo(...pt(r1, from + k / 40 * Math.PI)); g.fillStyle = c; g.fill(); }
   };
   if (b === 'Saturn' && true_ > 3) ring(false);
-  g.save(); g.beginPath(); g.arc(s[0], s[1], R, 0, 7); g.fillStyle = TINT[b]; g.fill();
-  if (R > 8 && b !== 'Sun') {
+  g.save(); g.beginPath(); g.arc(s[0], s[1], R, 0, 7); g.fillStyle = b === 'Moon' && ecl ? '#05080c' : TINT[b]; g.fill();
+  if (R > 8 && b !== 'Sun' && !(b === 'Moon' && ecl)) {
     g.clip();
     if (b === 'Moon') for (const [lo, la, r] of MARIA) { // near side faces us: x axis points back to Earth
       const X = w.map(c => dot(w, p.v) > 0 ? -c : c), Y = cross(n, X), q = X.map((c, j) => Math.cos(la * D) * (Math.cos(lo * D) * c + Math.sin(lo * D) * Y[j]) + Math.sin(la * D) * n[j]), e = put(q), z = -dot(q, p.v);
@@ -229,11 +237,15 @@ function drawBody(b) {
     g.translate(s[0], s[1]); g.rotate(an); g.beginPath(); g.arc(0, 0, R + 1, Math.PI / 2, 3 * Math.PI / 2); g.ellipse(0, 0, Math.abs(c) * R, R + 1, 0, -Math.PI / 2, Math.PI / 2, c > 0); g.fillStyle = b === 'Moon' ? css(mix(hex('#1a2c33'), pal[0], dim)) : '#0a1013ee'; g.fill();
   }
   g.restore();
+  if (b === 'Moon' && shadow) { // the Earth's shadow during a lunar eclipse
+    const e = put(shadow.off.map(x => x / (p.rad * D))), q = (r, c) => { g.beginPath(); g.arc(e[0], e[1], r / p.rad * R, 0, 7); g.fillStyle = c; g.fill(); };
+    g.save(); g.beginPath(); g.arc(s[0], s[1], R + .5, 0, 7); g.clip(); q(shadow.pen, '#1a0d0a55'); q(shadow.umb, '#5a1c0edd'); g.restore();
+  }
   if (b === 'Saturn' && true_ > 3) ring(true);
   if (b === 'Jupiter' && S.fov < 6) for (const m of p.moons) { const e = proj(PM, m.v); if (!seen(e) || Math.hypot(e[0] - s[0], e[1] - s[1]) < R) continue; g.fillStyle = '#fff'; g.beginPath(); g.arc(e[0], e[1], clamp(R * .06, 1.8, 5), 0, 7); g.fill(); if (S.fov < 1) label(m.n, e[0], e[1] + 22, 13, ink.dim, 'center'); }
   if (S.on.names && !quiet()) label(BODY[b].name, s[0] + R * (b === 'Saturn' && true_ > 3 ? 2.4 : 1) + 8, s[1] + 5, 15, ink.main, 'left', 600);
 }
-let sunAlt = 0, pal, ink = { main: '#eef3ee', dim: '#a9bdbf', hot: '#ff8f7a' }, meteors = [], lastM = 0;
+let ecl = false, shadow = null, sunAlt = 0, pal, ink = { main: '#eef3ee', dim: '#a9bdbf', hot: '#ff8f7a' }, meteors = [], lastM = 0;
 const quiet = () => S.mode === 'game' && !game.done;
 function drawDso(o) {
   const s = proj(PM, o.v); if (!seen(s)) return; const r = Math.max(7, o.size * D * F / 4 * 1.3), a = clamp((-6 - sunAlt) / 8, 0, 1) * (S.on.city ? .35 : 1); if (!a) return;
@@ -245,9 +257,16 @@ function drawDso(o) {
   g.globalAlpha = 1;
   if (S.on.names && !quiet() && S.fov < 60 && a > .3) label(o.name, s[0], s[1] + Math.min(r * .7, 90) + 16, 13, ink.dim, 'center');
 }
+function eclipses() {
+  const s = P.Sun, m = P.Moon, sep = Math.acos(clamp(dot(s.v, m.v), -1, 1)) / D, cover = clamp((s.rad + m.rad - sep) / (2 * s.rad), 0, 1.05); ecl = sep < 1.5;
+  if (sunAlt > -6) sunAlt = lerp(sunAlt, Math.min(sunAlt, -9), clamp((cover - .97) / .03, 0, 1)); // the sky only goes dark near totality
+  shadow = null; const v = A.GeoVector('Moon', new Date(S.t), true), d = v.Length() * 149597870.7, q = unit(xyz(v)), sv = unit(xyz(A.GeoVector('Sun', new Date(S.t), true))), off = q.map((x, i) => -sv[i] - x);
+  if (Math.hypot(...off) / D < 1.8) { const par = Math.asin(6378.1 / d) / D; shadow = { off, umb: 1.02 * (par + .0024 - .2666), pen: 1.02 * (par + .0024 + .2666) }; }
+}
 function draw(now) {
+  if (S.solar) return;
   M0 = matAt(S.t); bodies(S.t); const { mul, C } = camera();
-  const sa = altaz(M0, P.Sun.v), ma = altaz(M0, P.Moon.v); sunAlt = sa.alt; pal = palette(sunAlt); labels = [];
+  const sa = altaz(M0, P.Sun.v), ma = altaz(M0, P.Moon.v); sunAlt = sa.alt; eclipses(); pal = palette(sunAlt); labels = headBox ? [headBox] : []; // no sky names behind the title
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
   // sky
   const near = (1 + Math.cos((S.az - sa.az) * D)) / 2, hz = mix(pal[1], pal[2], near ** 2), grd = g.createLinearGradient(0, 0, 0, H), moonlit = clamp(ma.alt / 25, 0, 1) * P.Moon.lit;
@@ -259,6 +278,8 @@ function draw(now) {
   // grids
   if (S.on.grid) { g.beginPath(); for (let h = 15; h < 90; h += 15) seg(Array.from({ length: 73 }, (_, i) => hor(i * 5, h)), C); for (let a = 0; a < 360; a += 30) seg(Array.from({ length: 17 }, (_, i) => hor(a, i * 5)), C); g.strokeStyle = '#8fb4bb44'; g.lineWidth = 1; g.stroke(); for (let h = 15; h < 90; h += 15) { const p = proj(C, hor(S.az, h)); if (seen(p)) label(h + '°', p[0] + 4, p[1] - 4, 13, ink.dim); } }
   if (S.on.ecl) { g.beginPath(); seg(Array.from({ length: 121 }, (_, i) => { const a = i * 3 * D; return [Math.cos(a), Math.sin(a) * .91748, Math.sin(a) * .39778]; }), PM); g.setLineDash([6, 6]); g.strokeStyle = '#f0d58c99'; g.lineWidth = 1.3; g.stroke(); g.setLineDash([]); }
+  const H_ = { proj: v => proj(PM, v), projH: v => proj(C, v), seen, label, ink, sunAlt, white: WHITE, quiet: quiet() };
+  for (const f of hooks.back) f(g, H_);
   // constellation figures
   const cur = S.mode === 'tour' ? stops[S.stop]?.stop?.cons || [] : S.mode === 'obj' && S.sel?.con ? [S.sel.con] : S.mode === 'game' && (game.hint || game.done) && game.q?.con ? [game.q.con] : [];
   const la = clamp((-3 - sunAlt) / 6, 0, 1);
@@ -292,15 +313,18 @@ function draw(now) {
     for (const s of stars) { if (s.mag > Math.min(top, lim)) break; if (s.p && upv(s.v) && (s.name || S.fov < 20)) label(starName(s) || s.des || '', s.p[0] + 9, s.p[1] + 4, 13, '#c5d6d8'); }
     if (S.mode !== 'draw') for (const c of cons) { if (c[3] > (S.fov > 75 ? 1 : S.fov > 45 ? 2 : 3) && !cur.includes(c[0])) continue; const p = proj(PM, c.v ||= vec(c[4], c[5])); if (seen(p) && upv(c.v) && S.fov > 8) label(conName(c[0]), p[0], p[1], 15, cur.includes(c[0]) ? ink.hot : '#7fa9b3', 'center'); }
   }
+  for (const f of hooks.sky) f(g, H_);
   // selection ring
   const t = S.mode === 'obj' ? S.sel : S.mode === 'game' && game.done ? game.q : null;
   if (t && t.kind !== 'con') { const p = proj(PM, t.v); if (seen(p) && S.fov > 1.2) { g.strokeStyle = ink.hot; g.lineWidth = 1.8; g.beginPath(); g.arc(p[0], p[1], 19, 0, 7); g.stroke(); } }
   // ground
-  if (S.on.ground && S.alt - S.fov * 1.6 < 8) {
+  const far = window.planetario.profile ? ridge : a => hill(a, 0), nearH = window.planetario.profile ? a => hill(a, 1) - 2.2 : a => hill(a, 1);
+  if (S.on.ground && S.fov < 3) { if (S.alt < Math.max(far(S.az), nearH(S.az))) { g.fillStyle = css(pal[3]); g.fillRect(0, 0, W, H); } }
+  else if (S.on.ground && S.alt - S.fov * 1.6 < 26) {
     const shape = (f, c, st) => { g.beginPath(); g.rect(-10, -10, W + 20, H + 20); let on = 0; for (let a = 0; a < 360; a += st) { const v = hor(a, f(a)), z = dot(C[2], v), k = F / (1 + Math.max(z, -.99995)); const x = cx + k * dot(C[0], v), y = cy - k * dot(C[1], v); on ? g.lineTo(x, y) : g.moveTo(x, y); on = 1; } g.closePath(); g.fillStyle = css(c); g.fill('evenodd'); };
-    shape(a => hill(a, 0), pal[3], 2); shape(a => hill(a, 1) + (tree(Math.round(a * 2)) ** 3) * 1.1 * (Math.round(a * 4) % 2), pal[4], .25);
+    shape(far, pal[3], 1); shape(a => nearH(a) + (tree(Math.round(a * 2)) ** 3) * 1.1 * (Math.round(a * 4) % 2), pal[4], .25);
     { // a small observatory on the hill
-      const q = 152, b = hill(q, 1), d = [[-2, -.8], [-2, 1.4]]; for (let k = 0; k <= 12; k++) d.push([-2.2 * Math.cos(k * 15 * D), 1.4 + 2.1 * Math.sin(k * 15 * D)]); d.push([2, 1.4], [2, -.8]); const pt = ([x, y]) => proj(C, hor(q + x, b + y));
+      const q = 152, b = nearH(q), d = [[-2, -.8], [-2, 1.4]]; for (let k = 0; k <= 12; k++) d.push([-2.2 * Math.cos(k * 15 * D), 1.4 + 2.1 * Math.sin(k * 15 * D)]); d.push([2, 1.4], [2, -.8]); const pt = ([x, y]) => proj(C, hor(q + x, b + y));
       const poly = (ps, c) => { ps = ps.map(pt); if (ps.some(p => !p || p[2] < 0)) return; g.beginPath(); ps.forEach(p => g.lineTo(p[0], p[1])); g.fillStyle = c; g.fill(); };
       poly(d, css(mix(pal[4], pal[3], .55))); poly([[.2, 3.5], [.9, 3.35], [.9, 1.5], [.2, 1.5]], css(pal[4])); if (sunAlt < 0) poly([[-1.2, .9], [-.6, .9], [-.6, -.1], [-1.2, -.1]], '#ffd59a');
     }
@@ -321,12 +345,12 @@ function drawBar() {
 let lastClock = '';
 function clock() {
   const s = `${fmt(S.t, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, ${hm(S.t)}${S.live ? T(', live', ', en directo') : ''}`;
-  if (s !== lastClock) { $('clock').textContent = lastClock = s; $('t').setAttribute('aria-valuetext', hm(S.t)); }
+  if (s !== lastClock) { $('clock').textContent = lastClock = s; headSize(); $('t').setAttribute('aria-valuetext', hm(S.t)); }
   $('t').value = (S.t - N.noon) / MIN;
 }
 function setNight(noon) { makeNight(noon); buildTour(); $('title').textContent = T(`The night over ${cityName()}`, `La noche en ${cityName()}`); }
 function setPlace(when) {
-  obs = new A.Observer(S.city.lat, S.city.lon, 0); Pt = It = -1e15; setNight(nightOf(when));
+  obs = new A.Observer(S.city.lat, S.city.lon, 0); Pt = It = -1e15; setNight(nightOf(when)); onPlace.forEach(f => f());
 }
 // The night to show for a moment: the coming one if it is morning and the Sun is already up
 function nightOf(when) {
@@ -338,12 +362,18 @@ function nightOf(when) {
 // ---------- cards ----------
 const ICON = { play: '<svg viewBox="0 0 24 24"><path d="M7 4.500v15l12-7.500z"/></svg>', pause: '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>', voice: '<svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 19V5L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></svg>', prev: '<svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>' };
 let words = '', autoAt = 0, autoMs = 0, speaking = false;
+function leave(keep) { // stop whatever the previous card had running
+  stopAnim(); S.playing = false; S.speed = 600; S.stopAt = S.after = null; S.scope = false; cv.className = ''; if (!keep) { S.auto = false; hush(); } for (const f of onLeave) f(); icons();
+}
+function jump(o, t, fov, to) { // go to any date, near or far
+  stopAnim(); if (t < N.noon || t > N.noon + DAY) setNight(noonBefore(t)); S.t = Math.max(N.noon, t - 75 * MIN); fly(o, { t, fov, az: S.az, alt: 38, ms: 2400, ...to });
+}
 function hush() { speaking = false; try { speechSynthesis.cancel(); } catch {} }
 function say(s, end) { hush(); try { const u = new SpeechSynthesisUtterance(s); u.lang = S.lang === 'es' ? 'es-ES' : 'en-GB'; speaking = true; u.onend = u.onerror = () => { if (speaking) { speaking = false; end?.(); } }; speechSynthesis.speak(u); } catch { speaking = false; } }
 const btn = (act, txt, cls = '', al = '') => `<button data-act="${act}" class="${cls}"${al ? ` aria-label="${esc(al)}" title="${esc(al)}"` : ''}>${txt}</button>`;
 function card(html, foot) { $('body').innerHTML = html; $('foot').innerHTML = foot; $('foot').hidden = !foot; $('body').scrollTop = 0; layout(); }
 function showStop(i, move = true) {
-  S.mode = 'tour'; S.stop = i = clamp(i, 0, stops.length - 1); S.sel = null; S.scope = false; const s = stops[i]; meteors = []; cv.className = '';
+  leave(true); S.mode = 'tour'; S.stop = i = clamp(i, 0, stops.length - 1); S.sel = null; S.scope = false; const s = stops[i]; meteors = []; cv.className = '';
   if (!i) {
     S.auto = false; hush(); const lit = A.Illumination('Moon', new Date(at(72))).phase_fraction, up = stops.filter(q => q.planet).map(title);
     card(`<h2>${T("Tonight's tour", 'La visita de esta noche')}</h2><dl><dt>${T('Sunset', 'Puesta de sol')}</dt><dd>${N.set == null ? T('none', 'no hay') : hm(at(N.set))}</dd><dt>${T('Dark from', 'Oscuro desde')}</dt><dd>${N.th === -12 ? `${hm(at(N.a))} ${T('to', 'a')} ${hm(at(N.b))}` : T('no full darkness', 'no oscurece del todo')}</dd><dt>${T('Moon', 'Luna')}</dt><dd>${moonName(at(72))}, ${Math.round(lit * 100)}${T('%', ' %')}</dd><dt>${T('Planets', 'Planetas')}</dt><dd>${up.join(', ') || T('none in view', 'ninguno a la vista')}</dd></dl><ol>${stops.map((q, k) => k ? `<li><button data-go="${k}"><span>${hm(at(q.i))}</span><span>${esc(title(q))}</span></button></li>` : '').join('')}</ol>`, btn('next', T('Start the tour', 'Empezar la visita'), 'go') + btn('auto', ICON.play, 'icon', T('Play the tour by itself', 'Que avance sola')));
@@ -351,7 +381,7 @@ function showStop(i, move = true) {
     return;
   }
   const d = details(s); words = `${title(s)}. ${whereText(d.p)}. ${d.text}`;
-  card(`<small class="dim">${T(`Stop ${i} of ${stops.length - 1}, at ${hm(d.t)}`, `Parada ${i} de ${stops.length - 1}, a las ${hm(d.t)}`)}</small><h2>${esc(title(s))}</h2><p class="where">${whereText(d.p)}</p>${s.obj.body || s.id === 'andromeda' ? `<div class="row">${btn('scope', T('Look through the telescope', 'Mirar por el telescopio'))}</div>` : ''}<p>${esc(d.text)}</p><p class="dim">${esc(d.see)}</p>`,
+  card(`<small class="dim">${T(`Stop ${i} of ${stops.length - 1}, at ${hm(d.t)}`, `Parada ${i} de ${stops.length - 1}, a las ${hm(d.t)}`)}</small><h2>${esc(title(s))}</h2><p class="where">${whereText(d.p)}</p><div class="row">${s.obj.body || s.id === 'andromeda' ? btn('scope', T('Telescope', 'Telescopio')) : ''}${window.planetario.seenBtn(window.planetario.keyOfStop(s))}</div><p>${esc(d.text)}</p><p class="dim">${esc(d.see)}</p>`,
     btn('prev', ICON.prev, 'icon', T('Previous stop', 'Parada anterior')) + btn('next', i < stops.length - 1 ? T('Next', 'Siguiente') : T('Finish', 'Terminar'), 'go') + btn('auto', S.auto ? ICON.pause : ICON.play, 'icon', S.auto ? T('Pause the tour', 'Pausar la visita') : T('Play the tour by itself', 'Que avance sola')) + ('speechSynthesis' in window ? btn('voice', ICON.voice, 'icon', T('Read aloud', 'Leer en voz alta')) : ''));
   document.querySelector('[data-act=voice]')?.setAttribute('aria-pressed', S.voice);
   if (move) fly(s.obj, { fov: s.fov, t: d.t, ms: 3000 });
@@ -360,10 +390,12 @@ function showStop(i, move = true) {
 }
 const step = k => showStop(S.stop + k >= stops.length ? 0 : S.stop + k);
 function showObj(o, go = true) {
+  if (S.mode !== 'obj') leave();
   bodies(S.t);
   if (S.mode === 'game' || S.mode === 'draw') cv.className = ''; hush(); S.auto = false; S.mode = 'obj'; S.sel = o; const tr = path(o), now = altaz(matAt(S.t), o.v), hs = tr.map(p => p.alt), r0 = cross0(hs, -.6, 1), s0 = cross0(hs, -.6, -1), k = best(tr, N.a, N.b, 90), b = o.body && P[o.body];
-  const rows = [[T('Now', 'Ahora'), now.alt < 0 ? T('Below the horizon', 'Bajo el horizonte') : `${Math.round(now.alt)}° ${T('up', 'de altura')}, ${dir(now.az)}`]];
+  const rows = [[T('Now', 'Ahora'), now.alt < 0 ? T('Below the horizon', 'Bajo el horizonte') : hidden(now) ? T('Behind the mountains', 'Tras las montañas') : `${Math.round(now.alt)}° ${T('up', 'de altura')}, ${dir(now.az)}`]];
   if (r0 != null) rows.push([T('Rises', 'Sale'), hm(at(r0))]); if (s0 != null) rows.push([T('Sets', 'Se pone'), hm(at(s0))]);
+  if (window.planetario.profile && k.alt > 0) { const over = tr.map(p => p.alt - Math.max(0, ridge(p.az))), a = cross0(over, 0, 1), z = cross0(over, 0, -1); if (a != null && r0 != null && a - r0 > 1) rows.push([T('Clears the hills', 'Asoma del monte'), hm(at(a))]); if (z != null && s0 != null && s0 - z > 1) rows.push([T('Behind the hills', 'Tras el monte'), hm(at(z))]); }
   if (r0 == null && s0 == null) rows.push([T('Tonight', 'Esta noche'), hs[0] > 0 ? T('Never sets', 'No se pone') : T('Never rises here', 'No sale en este lugar')]);
   if (k.alt > 0 && o.body !== 'Sun') rows.push([T('Best at', 'Mejor hora'), `${hm(at(k.i))}, ${Math.round(k.alt)}°`]);
   if (o.mag != null) rows.push([T('Magnitude', 'Magnitud'), num(o.mag)]);
@@ -371,19 +403,19 @@ function showObj(o, go = true) {
   if (b) { rows.push([T('Distance', 'Distancia'), light(b.dist)]); if (o.body !== 'Sun') rows.push([T('Lit', 'Iluminado'), Math.round(b.lit * 100) + T('%', ' %')]); }
   if (o.kind !== 'con') { const e = o.v, c = A.Constellation(mod(Math.atan2(e[1], e[0]) / D, 360) / 15, Math.asin(e[2]) / D); rows.push([T('Constellation', 'Constelación'), conName(c.symbol)]); }
   if (o.kind === 'star') rows.push([T('Colour', 'Color'), L([['Blue-white', 'Blanco azulado'], ['White', 'Blanco'], ['White', 'Blanco'], ['Yellow-white', 'Blanco amarillento'], ['Orange', 'Naranja'], ['Orange-red', 'Naranja rojizo']][bin(o.bv)])]);
-  card(`<div><h2>${esc(o.name)}</h2><small class="dim">${esc(o.sub)}</small></div>${o.note ? `<p>${esc(o.note)}</p>` : ''}<dl>${rows.map(r => `<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl><div class="row">${o.kind === 'con' ? '' : btn('scope', S.scope ? T('Leave the telescope', 'Salir del telescopio') : T('Telescope', 'Telescopio'))}${k.alt > 5 && o.body !== 'Sun' ? btn('best', T('Go to its best hour', 'Ir a su mejor hora')) : ''}</div>`, btn('tour', T('Back to the tour', 'Volver a la visita'), 'go'));
+  card(`<div><h2>${esc(o.name)}</h2><small class="dim">${esc(o.sub)}</small></div>${o.note ? `<p>${esc(o.note)}</p>` : ''}${o.con && MYTHS[o.con] ? `<p>${esc(L(MYTHS[o.con]))}</p>` : ''}<dl>${rows.map(r => `<dt>${r[0]}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl><div class="row">${o.kind === 'con' ? '' : btn('scope', S.scope ? T('Leave the telescope', 'Salir del telescopio') : T('Telescope', 'Telescopio'))}${k.alt > 5 && o.body !== 'Sun' ? btn('best', T('Go to its best hour', 'Ir a su mejor hora')) : ''}${o.body === 'Sun' ? '' : window.planetario.seenBtn(window.planetario.keyOf(o))}</div>`, btn('tour', T('Back to the tour', 'Volver a la visita'), 'go'));
   if (go) fly(o, { fov: o.kind === 'con' ? 50 : Math.min(S.fov, 50), ms: 1600 });
 }
 function scope() {
   const o = S.mode === 'obj' ? S.sel : stops[S.stop]?.id === 'andromeda' ? dsoObj[0] : stops[S.stop]?.obj; if (!o) return;
-  S.scope = !S.scope; S.auto = false; fly(o, { fov: S.scope ? o.scope : 45, ms: 2200 }); const b = document.querySelector('[data-act=scope]'); if (b) b.textContent = S.scope ? T('Leave the telescope', 'Salir del telescopio') : T('Look through the telescope', 'Mirar por el telescopio');
+  S.scope = !S.scope; S.auto = false; fly(o, { fov: S.scope ? o.scope : 45, ms: 2200 }); const b = document.querySelector('[data-act=scope]'); if (b) b.textContent = S.scope ? T('Leave the telescope', 'Salir del telescopio') : T('Telescope', 'Telescopio');
 }
 
 // ---------- game: find it in the sky ----------
 let game = {};
 function goDark() { if (altaz(matAt(S.t), bodyAt('Sun', S.t).v).alt > -10) return at(clamp(N.a + 6, 0, 144)); return S.t; }
 function startGame() {
-  hush(); S.auto = S.playing = false; S.scope = false; icons(); const t = goDark(), M = matAt(t), ok = (v, h) => altaz(M, v).alt > h;
+  leave(); const t = goDark(), M = matAt(t), ok = (v, h) => altaz(M, v).alt > h;
   const pool = [...['Moon', 'Venus', 'Mars', 'Jupiter', 'Saturn'].filter(b => ok(bodyAt(b, t).v, 10)).map(b => BODY[b]), ...stars.filter(s => s.name && s.mag < 1.7 && ok(s.v, 14)).map(starObj), ...['Ori', 'Tau', 'Cas', 'UMa', 'Cyg', 'Gem', 'Leo', 'Sco', 'Sgr', 'Cru', 'Peg', 'Aur', 'Boo', 'Lyr', 'CMa', 'Per'].map(i => conObj(cons.find(c => c[0] === i))).filter(o => ok(o.v, 22))].sort(() => Math.random() - .5);
   game = { qs: pool.slice(0, 5), n: 0, score: 0 }; S.mode = 'game'; cv.className = 'aim'; fly(null, { az: S.az, alt: 40, fov: 95, t }); ask();
 }
@@ -401,7 +433,7 @@ function endGame() { S.mode = 'tour'; cv.className = ''; const max = game.qs.len
 
 // ---------- draw your own constellation ----------
 let pen = { segs: [] };
-function startDraw() { hush(); S.auto = false; S.scope = false; S.mode = 'draw'; pen = { segs: [[]] }; cv.className = 'aim'; fly(null, { az: S.az, alt: Math.max(S.alt, 25), fov: clamp(S.fov, 40, 80), t: goDark(), ms: 1200 }); drawCard(); }
+function startDraw() { leave(); S.mode = 'draw'; pen = { segs: [[]] }; cv.className = 'aim'; fly(null, { az: S.az, alt: Math.max(S.alt, 25), fov: clamp(S.fov, 40, 80), t: goDark(), ms: 1200 }); drawCard(); }
 function drawCard() {
   const v = $('cname')?.value || '';
   card(`<h2>${T('Draw a constellation', 'Dibuja una constelación')}</h2><p>${T('Tap one star after another to join them.', 'Toca una estrella tras otra para unirlas.')}</p><div class="row">${btn('undo', T('Undo', 'Deshacer'))}${btn('lift', T('New line', 'Otra línea'))}</div><label for="cname">${T('Name', 'Nombre')}</label><input id="cname" maxlength="40" value="${esc(v)}" placeholder="${T('The Teapot Cat', 'El Gato Cósmico')}">${S.mine.map((m, i) => `<div class="row"><span>${esc(m.name)}</span>${btn('del:' + i, T('Delete', 'Borrar'))}</div>`).join('')}`, btn('keep', T('Save', 'Guardar'), 'go') + btn('tour', T('Close', 'Cerrar')));
@@ -430,7 +462,7 @@ cv.addEventListener('pointermove', e => {
   look(-dx, dy);
 });
 for (const n of ['pointerup', 'pointercancel']) cv.addEventListener(n, e => { const had = pts.delete(e.pointerId); pinch = 0; if (n === 'pointerup' && had && moved < 6 && !pts.size) tap(e.clientX, e.clientY); });
-function look(dx, dy) { stopAnim(); S.track = null; const k = 2 / F / D; S.az = mod(S.az + dx * k / Math.max(.2, Math.cos(S.alt * D)), 360); S.alt = clamp(S.alt + dy * k, minAlt(), 90); dirty = true; }
+function look(dx, dy) { if (S.compass) return window.planetario.nudge(dx * 2 / F / D); stopAnim(); S.track = null; const k = 2 / F / D; S.az = mod(S.az + dx * k / Math.max(.2, Math.cos(S.alt * D)), 360); S.alt = clamp(S.alt + dy * k, minAlt(), 90); dirty = true; }
 function zoom(k) { stopAnim(); S.fov = clamp(S.fov * k, .012, 130); if (S.fov > 20) S.scope = false; dirty = true; }
 function stopAnim() { if (anim) { S.t = anim.to.t; anim = null; } }
 cv.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(clamp(e.deltaY, -120, 120) * .0016)); }, { passive: false });
@@ -447,11 +479,12 @@ const ACT = { next: () => step(1), prev: () => step(-1), scope, best: () => { co
   undo: () => { while (pen.segs.length > 1 && !pen.segs.at(-1).length) pen.segs.pop(); pen.segs.at(-1).pop(); drawCard(); dirty = true; }, lift: () => { if (pen.segs.at(-1).length) pen.segs.push([]); },
   keep: () => { S.mine.push({ name: $('cname').value.trim() || T('Untitled', 'Sin nombre'), segs: pen.segs.filter(s => s.length > 1) }); pen = { segs: [[]] }; $('cname').value = ''; save(); index(); drawCard(); dirty = true; },
   trails: () => { S.on.trails = !S.on.trails; save(); menus(); S.scope = false; if (S.on.trails) fly(null, { az: S.city.lat < 0 ? 180 : 0, alt: clamp(Math.abs(S.city.lat), 20, 70), fov: 90, t: goDark() }); dirty = true; }, surprise: () => { const M = matAt(S.t), l = catalog.filter(o => o.kind !== 'con' && o.v && o.body !== 'Sun' && altaz(M, o.v).alt > 15 && (o.mag ?? 0) < 4.2); if (l.length) showObj(l[Math.floor(Math.random() * l.length)]); } };
-document.addEventListener('click', e => { const b = e.target.closest('[data-act],[data-go]'); if (!b) return; if (b.dataset.go) return showStop(+b.dataset.go); const a = b.dataset.act; if (b.closest('.pop')) pops(); if (a.startsWith('del:')) { S.mine.splice(+a.slice(4), 1); save(); index(); drawCard(); dirty = true; } else ACT[a]?.(); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-act],[data-go]'); if (!b) return; if (b.dataset.go) return showStop(+b.dataset.go); const a = b.dataset.act; if (b.closest('.pop')) pops(); const [n, arg] = a.split(':'); ACT[n]?.(arg); });
+ACT.del = i => { S.mine.splice(+i, 1); save(); index(); drawCard(); dirty = true; };
 $('ticks').onclick = e => { const i = e.target.dataset.i; if (i) showStop(+i); };
 $('t').oninput = e => { stopAnim(); S.live = false; if (S.fov > 10) S.track = null; S.t = N.noon + e.target.value * MIN; dirty = true; };
 function icons() { $('play').innerHTML = S.playing ? ICON.pause : ICON.play; }
-$('play').onclick = () => { stopAnim(); S.playing = !S.playing; S.live = false; if (S.fov > 10) S.track = null; icons(); };
+$('play').onclick = () => { stopAnim(); S.playing = !S.playing; S.speed = 600; S.stopAt = null; S.live = false; if (S.fov > 10) S.track = null; icons(); };
 $('now').onclick = () => { stopAnim(); S.playing = false; icons(); const t = Date.now(); const o = N.noon, n = nightOf(t); if (Math.abs(n - o) < 36e5) makeNight(o); else { setNight(n); if (S.mode === 'tour') showStop(0, false); } S.t = t; S.live = true; S.track = null; dirty = true; };
 const shift = k => { stopAnim(); const m = S.t - N.noon; setNight(k > 0 ? noonAfter(N.noon) : noonBefore(N.noon - 36e5)); S.live = false; S.t = N.noon + m; if (S.mode === 'obj') showObj(S.sel, false); else if (S.mode === 'tour') showStop(0, false); dirty = true; };
 $('back').onclick = () => shift(-1); $('fwd').onclick = () => shift(1);
@@ -459,21 +492,21 @@ function pops(id) { for (const p of ['layers', 'explore']) { const o = p === id 
 $('blayers').onclick = () => pops('layers'); $('bexplore').onclick = () => pops('explore');
 function menus() {
   $('layers').innerHTML = LAYERS.map(l => `<label><input type="checkbox" id="l-${l[0]}"${S.on[l[0]] ? ' checked' : ''}>${T(l[1], l[2])}</label>`).join('');
-  $('explore').innerHTML = [['game', 'Find it in the sky', 'Encuéntralo en el cielo', 'Five objects, no labels', 'Cinco astros, sin etiquetas'], ['draw', 'Draw a constellation', 'Dibuja una constelación', 'Join stars and name your own', 'Une estrellas y ponle nombre'], ['trails', S.on.trails ? 'Turn star trails off' : 'Star trails', S.on.trails ? 'Quitar las estelas' : 'Estelas de estrellas', 'Four hours in one long exposure', 'Cuatro horas en una larga exposición'], ['surprise', 'Surprise me', 'Sorpréndeme', 'Jump to something that is up now', 'Salta a algo visible ahora']].map(r => btn(r[0], `${T(r[1], r[2])}<small>${T(r[3], r[4])}</small>`)).join('') + btn('lang', T('Ver en español', 'Switch to English'));
+  $('explore').innerHTML = [['weather', 'Worth going out?', '¿Merece la pena salir?', 'Clouds and Moon for the next nights', 'Nubes y Luna de las próximas noches'], ['events', 'Events calendar', 'Calendario de eventos', 'Eclipses, close pairs and meteor showers', 'Eclipses, encuentros y lluvias de estrellas'], ['iss', 'Space Station', 'Estación Espacial', 'When it passes over you', 'Cuándo pasa por encima de ti'], ['compass', 'Point at the sky', 'Apunta al cielo', 'The map follows your phone', 'El mapa sigue a tu móvil'], ['solar', 'Solar system in 3D', 'Sistema solar en 3D', 'Fly off to see the planets', 'Sal volando a ver los planetas'], ['myths', 'Figures and stories', 'Figuras e historias', 'The mythology of the constellations', 'La mitología de las constelaciones'], ['diary', 'Your diary', 'Tu diario', 'What you have seen, with goals', 'Lo que has visto, con logros'], ['game', 'Find it in the sky', 'Encuéntralo en el cielo', 'Five objects, no labels', 'Cinco astros, sin etiquetas'], ['draw', 'Draw a constellation', 'Dibuja una constelación', 'Join stars and name your own', 'Une estrellas y ponle nombre'], ['trails', S.on.trails ? 'Turn star trails off' : 'Star trails', S.on.trails ? 'Quitar las estelas' : 'Estelas de estrellas', 'Four hours in one long exposure', 'Cuatro horas en una larga exposición'], ['surprise', 'Surprise me', 'Sorpréndeme', 'Jump to something that is up now', 'Salta a algo visible ahora']].map(r => btn(r[0], `${T(r[1], r[2])}<small>${T(r[3], r[4])}</small>`)).join('') + btn('lang', T('Ver en español', 'Switch to English'));
   document.documentElement.classList.toggle('red', S.on.red); const c = getComputedStyle(document.documentElement); if (c.getPropertyValue('--hot')) ink.hot = '#ff8f7a';
 }
 ACT.lang = () => { S.lang = T('es', 'en'); save(); stars.forEach(s => s.o = null); Pt = -1e15; words_(); setNight(N.noon); index(); if (S.mode === 'obj' && S.sel.kind !== 'star' && S.sel.kind !== 'con') showObj(S.sel, false); else showStop(S.mode === 'tour' ? S.stop : 0, false); dirty = true; };
-$('layers').onchange = e => { const k = e.target.id.slice(2); S.on[k] = e.target.checked; if (k === 'ground' || k === 'trails') S.alt = Math.max(S.alt, minAlt()); save(); menus(); $('l-' + k).focus(); if (k === 'sound' && S.on.sound) tone(784, .15); dirty = true; };
+$('layers').onchange = e => { const k = e.target.id.slice(2); S.on[k] = e.target.checked; if (k === 'ground' || k === 'trails') S.alt = Math.max(S.alt, minAlt()); save(); menus(); $('l-' + k).focus(); if (k === 'sound' && S.on.sound) tone(784, .15); if (k === 'real') window.planetario.realHorizon(); dirty = true; };
 function words_() {
   document.documentElement.lang = S.lang; for (const e of document.querySelectorAll('[data-t]')) e.textContent = L(e.dataset.t.split('|')); for (const e of document.querySelectorAll('[data-al]')) { const s = L(e.dataset.al.split('|')); e.setAttribute('aria-label', s); if (e.tagName === 'BUTTON') e.title = s; } $('q').placeholder = L($('q').dataset.ph.split('|')); $('card').setAttribute('aria-label', T('Guided tour', 'Visita guiada')); lastClock = ''; menus(); icons();
   $('city').innerHTML = `<option value="">${T('My own coordinates', 'Mis coordenadas')}</option>` + CITIES.map((c, i) => [T(c.name, CITY_ES[c.name] || c.name), i]).sort((a, b) => a[0].localeCompare(b[0])).map(c => `<option value="${c[1]}">${c[0]}</option>`).join('');
 }
 // place and date
-$('bplace').onclick = () => { pops(); const i = CITIES.findIndex(c => c.name === S.city.name); $('city').value = i < 0 ? '' : i; $('lat').value = S.city.lat; $('lon').value = S.city.lon; const p = new Intl.DateTimeFormat('en-CA', { timeZone: S.city.tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(N.noon); $('date').value = p; $('dlg').showModal(); };
+$('bplace').onclick = () => { if (S.solar) ACT.sback(); pops(); const i = CITIES.findIndex(c => c.name === S.city.name); $('city').value = i < 0 ? '' : i; $('lat').value = S.city.lat; $('lon').value = S.city.lon; const p = new Intl.DateTimeFormat('en-CA', { timeZone: S.city.tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(N.noon); $('date').value = p; $('dlg').showModal(); };
 $('city').onchange = e => { const c = CITIES[e.target.value]; if (e.target.value !== '' && c) { $('lat').value = c.lat; $('lon').value = c.lon; } };
 $('lat').oninput = $('lon').oninput = () => { $('city').value = ''; };
 $('pcancel').onclick = () => $('dlg').close();
-$('pf').onsubmit = e => { e.preventDefault(); const i = $('city').value, lon = +$('lon').value; S.city = i !== '' ? CITIES[i] : { name: '', custom: true, lat: +$('lat').value, lon, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }; const [y, m, d] = $('date').value.split('-').map(Number); obs = new A.Observer(S.city.lat, S.city.lon, 0); Pt = It = -1e15; anim = null; setNight(+A.SearchHourAngle('Sun', obs, 0, new Date(Date.UTC(y, m - 1, d, 6) - lon * 240e3)).time.date); save(); $('dlg').close(); lastClock = ''; showStop(0); };
+$('pf').onsubmit = e => { e.preventDefault(); const i = $('city').value, lon = +$('lon').value; S.city = i !== '' ? CITIES[i] : { name: '', custom: true, lat: +$('lat').value, lon, tz: Intl.DateTimeFormat().resolvedOptions().timeZone }; const [y, m, d] = $('date').value.split('-').map(Number); obs = new A.Observer(S.city.lat, S.city.lon, 0); Pt = It = -1e15; anim = null; setNight(+A.SearchHourAngle('Sun', obs, 0, new Date(Date.UTC(y, m - 1, d, 6) - lon * 240e3)).time.date); save(); $('dlg').close(); lastClock = ''; onPlace.forEach(f => f()); showStop(0); };
 // search
 const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); let hits = [], hi = 0;
 function index() { catalog = [...BODIES.map(b => BODY[b]), ...dsoObj, ...cons.filter((c, i) => cons.findIndex(q => q[0] === c[0]) === i).map(conObj), ...stars.filter(s => s.name || s.des).map(starObj)]; }
@@ -487,8 +520,8 @@ $('hits').onclick = e => { const b = e.target.closest('[data-h]'); if (b) open_(
 let last = 0, lastDraw = 0;
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(100, now - last); last = now;
-  if (anim) { const k = clamp((now - anim.s) / anim.ms, 0, 1), e = k * k * (3 - 2 * k), { f, to, d } = anim; S.az = mod(f.az + d * e, 360); S.alt = lerp(f.alt, to.alt, e); S.fov = Math.exp(lerp(Math.log(f.fov), Math.log(to.fov), e)); S.t = lerp(f.t, to.t, e); if (k === 1) { anim = null; if (S.mode === 'obj') showObj(S.sel, false); } dirty = true; }
-  else { if (S.playing) { S.t += dt * 600; if (S.t > N.noon + DAY) { S.t = N.noon + DAY - MIN; S.playing = false; icons(); } dirty = true; } else if (S.live) { const t = Date.now(); if (t - S.t > 900) { S.t = t; dirty = true; } }
+  if (anim) { const k = clamp((now - anim.s) / anim.ms, 0, 1), e = k * k * (3 - 2 * k), { f, to, d } = anim; S.az = mod(f.az + d * e, 360); S.alt = lerp(f.alt, to.alt, e); S.fov = Math.exp(lerp(Math.log(f.fov), Math.log(to.fov), e)); S.t = lerp(f.t, to.t, e); if (k === 1) { anim = null; if (S.mode === 'obj') showObj(S.sel, false); const f = S.after; S.after = null; f?.(); } dirty = true; }
+  else { if (S.playing) { S.t += dt * S.speed; if (S.stopAt && S.t > S.stopAt) { S.playing = false; S.speed = 600; S.stopAt = null; icons(); } if (S.t > N.noon + DAY) { S.t = N.noon + DAY - MIN; S.playing = false; icons(); } dirty = true; } else if (S.live) { const t = Date.now(); if (t - S.t > 900) { S.t = t; dirty = true; } }
     if (S.track && S.fov < 10) { bodies(S.t); const p = altaz(matAt(S.t), S.track.v); S.az = p.az; S.alt = clamp(p.alt, -89, 90); } }
   if (S.auto && S.mode === 'tour' && S.stop && !anim) { const k = clamp((now - autoAt) / autoMs, 0, 1); $('prog').firstChild.style.width = k * 100 + '%'; if (k === 1 && !speaking) step(1); } else if (!S.auto) $('prog').firstChild.style.width = 0;
   if (dirty || (!calm.matches && now - lastDraw > 45)) { dirty = false; lastDraw = now; draw(now); clock(); }
@@ -499,7 +532,7 @@ function start(d) {
   if (!d?.stop) { S.fov = anim.to.fov * 1.25; anim.f = { ...anim.to, az: S.az = mod(anim.to.az - 25, 360), alt: S.alt = anim.to.alt, fov: S.fov, t: S.t = anim.to.t - 50 * MIN }; anim.d = 25; }
   addEventListener('resize', () => { layout(); drawBar(); }); requestAnimationFrame(frame); document.fonts?.ready.then(() => { dirty = true; });
 }
-window.planetario = { S, get N() { return N; }, get stops() { return stops; }, get P() { return P; }, altaz, matAt, showStop, showObj, get catalog() { return catalog; } }; // handy in the console and for tests
+window.planetario = { S, get N() { return N; }, get stops() { return stops; }, get P() { return P; }, profile: null, hooks, onLeave, onPlace, altaz, matAt, showStop, showObj, T, L, esc, hm, fmt, num, dir, card, btn, ACT, BODY, vec, unit, dot, hor, bodyAt, at, conName, tone, save, menus, icons, leave, jump, nightOf, noonBefore, conObj: k => conObj(cons.find(c => c[0] === k)), get obs() { return obs; }, get stars() { return stars; }, get catalog() { return catalog; }, redraw() { dirty = true; }, live() { S.t = Date.now(); if (S.t > N.noon + DAY || S.t < N.noon - HRS2) setNight(nightOf(S.t)); S.live = true; }, look(az, alt) { S.az = mod(az, 360); S.alt = clamp(alt, minAlt(), 90); S.track = null; dirty = true; } }; // handy in the console and for tests
 fetch('sky.json').then(r => { if (!r.ok) throw r.status; return r.json(); }).then(j => {
   stars = j.stars.map((s, i) => ({ i, v: vec(s[0], s[1]), mag: s[2], bv: s[3], c: bin(s[3]), name: s[4] || '', des: s[5] || '' })); cons = j.constellations;
   lines = j.lines.map(([id, ls]) => [id, ls.map(l => l.reduce((o, x, i) => (i % 2 ? o.push(vec(l[i - 1], x)) : 0, o), []))]); milky = j.milkyway.map(m => [vec(m[0], m[1]), m[2]]);

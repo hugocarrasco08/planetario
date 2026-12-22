@@ -3,13 +3,15 @@
 <head>
 <meta charset="utf-8">
 <title>Planetario de esta noche</title>
-<meta name="claude:search" content="An interactive planetarium and star map in Spanish and English. Pick a city and date, look around, zoom in with a telescope view, scrub through the night and follow a guided tour of what is visible after dark. Includes a find-it game, star trails and drawing your own constellations over a full-screen night sky with hills. Similar to Stellarium or a stargazing app.">
+<link rel="artifact-thumbnail" href="thumb.jpg">
+<meta name="claude:search" content="An interactive planetarium and star map in Spanish and English. Pick a place and date, look around, use a telescope view and follow a guided tour of tonight. Has a calendar of eclipses and conjunctions, Space Station passes, cloud forecast, phone compass mode, real mountain skylines, constellation myths, a 3D solar system, a stargazing diary with goals and a find-it game. Similar to Stellarium or a stargazing app.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@400;600&family=Instrument+Sans:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <canvas id="sky" tabindex="0" data-al="Sky map. Drag or use the arrow keys to look around, plus and minus to zoom.|Mapa del cielo. Arrastra o usa las flechas para mirar, más y menos para acercar."></canvas>
+<canvas id="orrery" tabindex="0" hidden data-al="Solar system. Drag to turn it, plus and minus to zoom.|Sistema solar. Arrastra para girarlo, más y menos para acercar."></canvas>
 <div id="msg"><p>Cargando las estrellas / Loading the stars</p></div>
 <header id="head"><h1 id="title">Planetario</h1><p id="clock"></p></header>
 <div id="tools">
@@ -36,6 +38,9 @@
  <div class="row"><button class="go" data-t="Show this sky|Ver este cielo"></button><button type="button" id="pcancel" data-t="Cancel|Cancelar"></button></div></form></dialog>
 <script src="https://cdn.jsdelivr.net/npm/astronomy-engine@2.1.19/astronomy.browser.min.js"></script>
 <script src="tour.js"></script>
+<script src="myths.js"></script>
 <script src="app.js"></script>
+<script src="extras.js"></script>
+<script src="solar.js"></script>
 </body>
 </html>

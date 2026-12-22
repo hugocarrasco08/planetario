@@ -71,7 +71,15 @@ Valencia,39.47,-0.38,Europe/Madrid
 Vancouver,49.28,-123.12,America/Vancouver
 Vienna,48.21,16.37,Europe/Vienna
 Warsaw,52.23,21.01,Europe/Warsaw
-Zaragoza,41.65,-0.89,Europe/Madrid`.split('\n').map(l => { const [name, a, o, tz] = l.split(','); return { name, lat: +a, lon: +o, tz }; });
+Zaragoza,41.65,-0.89,Europe/Madrid
+Sóller,39.766,2.715,Europe/Madrid
+Valldemossa,39.711,2.622,Europe/Madrid
+Lluc,39.822,2.885,Europe/Madrid
+Inca,39.721,2.911,Europe/Madrid
+Manacor,39.57,3.209,Europe/Madrid
+Alcúdia,39.853,3.121,Europe/Madrid
+Andratx,39.575,2.42,Europe/Madrid
+Campos,39.431,3.019,Europe/Madrid`.split('\n').map(l => { const [name, a, o, tz] = l.split(','); return { name, lat: +a, lon: +o, tz }; });
 const CITY_ES = { Athens: 'Atenas', Beijing: 'Pekín', Berlin: 'Berlín', Brussels: 'Bruselas', Cairo: 'El Cairo', 'Cape Town': 'Ciudad del Cabo', Copenhagen: 'Copenhague', Dubai: 'Dubái', Dublin: 'Dublín', Istanbul: 'Estambul', Jakarta: 'Yakarta', Jerusalem: 'Jerusalén', Lisbon: 'Lisboa', London: 'Londres', 'Los Angeles': 'Los Ángeles', 'Mexico City': 'Ciudad de México', Moscow: 'Moscú', 'New York': 'Nueva York', Paris: 'París', Prague: 'Praga', Reykjavik: 'Reikiavik', Rome: 'Roma', Seoul: 'Seúl', Seville: 'Sevilla', Singapore: 'Singapur', Stockholm: 'Estocolmo', Sydney: 'Sídney', Tokyo: 'Tokio', Vienna: 'Viena', Warsaw: 'Varsovia' };
 
 const STAR_ES = { Sirius: 'Sirio', Canopus: 'Canopo', Arcturus: 'Arturo', 'Rigil Kentaurus': 'Alfa Centauri', Procyon: 'Proción', Aldebaran: 'Aldebarán', Spica: 'Espiga', Pollux: 'Pólux', Castor: 'Cástor', Regulus: 'Régulo', Polaris: 'Estrella Polar' };
